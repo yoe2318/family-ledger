@@ -2,7 +2,7 @@
 import * as C from "./core.js";
 
 const KEY = "ledger-v1";
-const VERSION = "1.8.4";
+const VERSION = "1.8.5";
 
 // ================================================================ 圖示（Lucide，ISC 授權）
 const ICONS = {
@@ -747,7 +747,7 @@ function openForm(item = null, preset = {}, into = null) {
         ${keypadHTML()}`;
       bindKeypad(el, f, (amt) => {
         const acct = f.type === "in" ? f.acct || C.acctFor(data, "in", "") : item && item.type === "out" && item.pay === f.pay && item.acct ? item.acct : C.acctFor(data, "out", f.pay);
-        const rec = { id: item?.id || C.newId(), type: f.type, amt, cat: f.cat, sub: f.sub, pay: f.type === "out" ? f.pay : "", date: f.date || today(), note: f.note.trim(), t: item?.t || Date.now(), ...(item?.rec ? { rec: item.rec } : {}), ...(String(item?.id).startsWith("fr-") ? {} : { acct }), ...(linesOf(f).length ? { lines: linesOf(f) } : {}) };
+        const rec = { id: item?.id || C.newId(), type: f.type, amt, cat: f.cat, sub: f.sub, pay: f.type === "out" ? f.pay : "", date: f.date || today(), note: f.note.trim(), t: item?.t || Date.now(), ...(item?.rec ? { rec: item.rec } : {}), ...(String(item?.id).startsWith("fr-") ? (item.dateOwn || (f.date || today()) !== item.date ? { dateOwn: true } : {}) : { acct }), ...(linesOf(f).length ? { lines: linesOf(f) } : {}) };
         s.close();
         if (!item) clearDraft();
         if (item) { commit({ ...data, items: data.items.map((x) => (x.id === item.id ? rec : x)) }); toast("改好了"); return; }

@@ -291,7 +291,7 @@ export function cleanData(raw) {
   for (const x of raw.items) {
     if (!x || (x.type !== "out" && x.type !== "in") || !(int(x.amt) > 0) || !isDate(x.date)) continue;
     items.push({ id: str(x.id || newId(), 60), type: x.type, amt: int(x.amt), cat: str(x.cat || "其他", 12), sub: str(x.sub, 12), pay: str(x.pay, 12),
-      date: x.date, note: str(x.note, 200), t: Number(x.t) || 0, ...(x.rec ? { rec: str(x.rec, 60) } : {}), ...(typeof x.acct === "string" && x.acct ? { acct: str(x.acct, 20) } : {}), ...(cleanLines(x.lines).length ? { lines: cleanLines(x.lines) } : {}) });
+      date: x.date, note: str(x.note, 200), t: Number(x.t) || 0, ...(x.rec ? { rec: str(x.rec, 60) } : {}), ...(x.dateOwn ? { dateOwn: true } : {}), ...(typeof x.acct === "string" && x.acct ? { acct: str(x.acct, 20) } : {}), ...(cleanLines(x.lines).length ? { lines: cleanLines(x.lines) } : {}) });
   }
   const cats = {};
   for (const k of ["out", "in"]) {
@@ -490,7 +490,7 @@ export function friendItems(items, sync, cats) {
     const w = want.get(x.id);
     if (!w) continue;
     seen.add(x.id);
-    out.push({ ...x, amt: w.v, date: ymd(new Date(w.e.t)) });
+    out.push({ ...x, amt: w.v, date: x.dateOwn ? x.date : ymd(new Date(w.e.t)) });   // 自己改過日期的就不蓋掉
   }
   const added = [...want].filter(([id]) => !seen.has(id)).map(([id, { e, v }]) => ({ id, type: "out", amt: v, ...guessCat(e.item, cats), pay: "", date: ymd(new Date(e.t)), note: "朋友帳・" + e.item, t: e.t }));
   return { items: [...out, ...added], added: added.length, removed: items.length - out.length };

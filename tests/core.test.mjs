@@ -381,5 +381,13 @@ eq("分店名：地址有樓層", C.branchFromPlace("110台北市信義區信義
   eq("打地址裡的字也找得到", C.matchShops(idx, "民雄").map((s) => s.name), ["麥當勞"]);
   eq("空的不列", C.matchShops(idx, " "), []);
 }
+// 朋友帳：自己改過的日期，同步不蓋掉
+{
+  const sync = { me: "U1", entries: [{ id: "e1", t: new Date(2026, 11, 1, 12).getTime(), item: "午餐", amt: 100, payer: "U2", to: ["U1"], kind: "exp" }] };
+  const base = [{ id: "fr-e1", type: "out", amt: 100, cat: "餐飲", sub: "", pay: "", date: "2026-11-28", note: "", t: 1, dateOwn: true }];
+  eq("改過日期：同步後還是自己改的", C.friendItems(base, sync, C.emptyData().cats).items[0].date, "2026-11-28");
+  eq("沒改過：照朋友帳的日期", C.friendItems([{ ...base[0], dateOwn: undefined }], sync, C.emptyData().cats).items[0].date, "2026-12-01");
+  eq("存檔讀回來還記得", C.cleanData({ ...C.emptyData(), items: base }).items[0].dateOwn, true);
+}
 console.log(fail ? `✗ ${fail} 項沒過（${pass} 項通過）` : `✓ ${pass} 項全部通過`);
 process.exit(fail ? 1 : 0);
