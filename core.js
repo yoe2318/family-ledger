@@ -800,6 +800,18 @@ export function removeShop(data, name, now = Date.now()) {
 export const findShop = (index, name) => index.find((s) => s.name === String(name ?? "").trim()) || null;
 // 常去的：次數多的在前，一樣多比最近一次
 export const topShops = (index, n = 5) => index.filter((s) => s.count > 0).sort((a, b) => b.count - a.count || b.lastT - a.lastT).slice(0, n);
+// 明細兩格的文字：[店家那格, 品項那格]；自訂的分類用通用說法
+export const LINE_LABELS = {
+  餐飲: ["店家", "吃了什麼"],
+  交通: ["搭什麼", "從哪到哪"],
+  日用品: ["店家", "買了什麼"],
+  購物: ["店家", "買了什麼"],
+  居家: ["繳給誰", "什麼費用"],
+  娛樂: ["地點", "做什麼"],
+  醫療: ["醫院診所", "看什麼／買什麼"],
+  教育: ["地點", "什麼"],
+};
+export const lineLabels = (type, cat) => (type === "in" ? ["來源", "項目"] : LINE_LABELS[cat] || ["店家", "買了什麼"]);
 // 現在是哪個時段（早餐／午餐／點心／晚餐／宵夜）：0～4；半夜 0～5 點算宵夜
 export function mealSlot(when = new Date()) {
   const m = when.getHours() * 60 + when.getMinutes();
@@ -809,16 +821,24 @@ export function mealSlot(when = new Date()) {
   return k;
 }
 // 記帳時上面那排店家：這個時段常去的優先，再看總次數、最近兩週有沒有去
-export function shopsForNow(items = [], index = [], now = new Date(), n = 8) {
-  const slot = mealSlot(now), hits = new Map();
+// 有給分類 cat：這個分類記過的加分；只在別的分類記過的不列
+export function shopsForNow(items = [], index = [], now = new Date(), n = 8, cat = "") {
+  const slot = mealSlot(now), hits = new Map(), inCat = new Map(), other = new Set();
+  if (cat) for (const it of items) {
+    if (it?.type !== "out" || !Array.isArray(it.lines)) continue;
+    for (const name of new Set(it.lines.map((l) => l.shop).filter(Boolean))) {
+      if (it.cat === cat) inCat.set(name, (inCat.get(name) || 0) + 1); else other.add(name);
+    }
+  }
   for (const it of items) {
     if (!it?.t || !Array.isArray(it.lines)) continue;
     if (mealSlot(new Date(it.t)) !== slot) continue;
     for (const name of new Set(it.lines.map((l) => l.shop).filter(Boolean))) hits.set(name, (hits.get(name) || 0) + 1);
   }
   const recent = (s) => (now.getTime() - (s.lastT || 0) < 14 * 86400000 ? 2 : 0);
-  const score = (s) => (hits.get(s.name) || 0) * 3 + s.count + recent(s);
-  return index.filter((s) => s.count > 0 || hits.has(s.name)).sort((a, b) => score(b) - score(a) || b.lastT - a.lastT).slice(0, n);
+  const score = (s) => (hits.get(s.name) || 0) * 3 + (inCat.get(s.name) || 0) * 5 + s.count + recent(s);
+  const fits = (s) => !cat || inCat.has(s.name) || !other.has(s.name);
+  return index.filter((s) => (s.count > 0 || hits.has(s.name)) && fits(s)).sort((a, b) => score(b) - score(a) || b.lastT - a.lastT).slice(0, n);
 }
 // 打店家打到一半：店名或地址裡有這幾個字的都列出來（開頭就對到的排前面，再看次數）
 export function matchShops(index = [], q = "", n = 12) {

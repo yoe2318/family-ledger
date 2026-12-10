@@ -2,7 +2,7 @@
 import * as C from "./core.js";
 
 const KEY = "ledger-v1";
-const VERSION = "1.8.5";
+const VERSION = "1.8.6";
 
 // ================================================================ 圖示（Lucide，ISC 授權）
 const ICONS = {
@@ -545,7 +545,7 @@ function bindKeypad(el, st, onSave) {
   el.tabIndex = -1; el.focus({ preventScroll: true });
 }
 
-// ================================================================ 備註明細表（店家｜吃了什麼｜金額）
+// ================================================================ 備註明細表（店家｜吃了什麼｜金額；兩格的文字跟著分類換）
 // st.lines = [{ shop, what, amt }]；有填金額的話，總金額＝各列加總（鍵盤上方的大數字跟著變）
 const blankLine = () => ({ shop: "", what: "", amt: "" });
 // 店家資料（從紀錄學的＋自己整理的），每次用都重算（紀錄改了就跟著變）
@@ -568,18 +568,19 @@ function lnMenu(idx, l, i, all = false, q = "") {
   return same + photo + menu.map((x) => `<button class="chip" data-lpick="${i}" data-lw="${esc(x.what)}" data-la="${x.amt || ""}" data-ls="${esc(x.sub || "")}">${esc(x.what)}${x.amt ? ` <b class="num">${x.amt}</b>` : ""}</button>`).join("")
     + (!all && s.menu.length > 8 ? `<button class="chip" data-lmore="${i}">更多 ${s.menu.length - 8} 樣…</button>` : "");
 }
-function linesHTML(st, subs = []) {
-  const idx = shopIdx(), top = C.shopsForNow(data.items, idx, new Date(), 8);
+function linesHTML(st, subs = [], labels = ["店家", "吃了什麼"], cat = "") {
+  const idx = shopIdx(), top = C.shopsForNow(data.items, idx, new Date(), 8, cat);
+  const [l0, l1] = labels.map(esc);
   const subSel = (l, i) => (subs.length ? `<select data-ln="${i}" data-lk="sub" aria-label="細項"><option value="">細項</option>${subs.map((x) => `<option${x === l.sub ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>` : "");
-  return `<div class="lines">${idx.length ? `<div class="shop-chips">${ico("store")}${idx.length > top.length ? `<button class="chip more" data-shopall>全部店家</button>` : ""}${top.map((x) => `<button class="chip" data-shopq="${esc(x.name)}">${esc(x.name)}</button>`).join("")}</div>` : ""}
+  return `<div class="lines"><div class="shop-chips">${ico("store")}<button class="chip more" data-shopall>全部店家</button>${top.map((x) => `<button class="chip" data-shopq="${esc(x.name)}">${esc(x.name)}</button>`).join("")}</div>
     ${st.lines.map((l, i) => `<div class="line${subs.length ? " s" : ""}">${subSel(l, i)}
-      <input data-ln="${i}" data-lk="shop" value="${esc(l.shop)}" placeholder="店家" maxlength="20" aria-label="店家" autocomplete="off">
-      <input data-ln="${i}" data-lk="what" value="${esc(l.what)}" placeholder="吃了什麼" maxlength="30" aria-label="吃了什麼">
+      <input data-ln="${i}" data-lk="shop" value="${esc(l.shop)}" placeholder="${l0}" maxlength="20" aria-label="${l0}" autocomplete="off">
+      <input data-ln="${i}" data-lk="what" value="${esc(l.what)}" placeholder="${l1}" maxlength="30" aria-label="${l1}">
       <input data-ln="${i}" data-lk="amt" value="${esc(l.amt)}" placeholder="金額" inputmode="numeric" class="la" aria-label="金額">
       <button class="icon-btn" data-lrm="${i}" aria-label="刪掉這一列">${ico("x")}</button></div>
       ${l.what ? `<div class="ln-qty"><span>數量</span><button class="icon-btn" data-lq="${i}" data-d="-1" aria-label="少一份"${(+l.qty || 1) <= 1 ? " disabled" : ""}>−</button><b class="num">${+l.qty || 1}</b><button class="icon-btn" data-lq="${i}" data-d="1" aria-label="多一份">＋</button>${(+l.qty || 1) > 1 && C.unitPrice({ amt: +l.amt, qty: +l.qty }) ? `<small>一份 ${C.money(C.unitPrice({ amt: +l.amt, qty: +l.qty }))}</small>` : ""}</div>` : ""}
       <div class="ln-menu pick-row" data-lnm="${i}">${lnMenu(idx, l, i, st.lnAll === i)}</div>`).join("")}
-    <button class="btn text small" data-ladd style="padding:4px 0">${ico("plus")}明細（店家、吃了什麼、金額）</button></div>`;
+    <button class="btn text small" data-ladd style="padding:4px 0">${ico("plus")}明細（${l0}、${l1}、金額）</button></div>`;
 }
 // 綁一次就好（面板重畫不會重複綁）。draw：加、刪一列後重畫
 function bindLines(el, st, draw) {
@@ -648,7 +649,14 @@ function bindLines(el, st, draw) {
   });
 }
 const linesOf = (st) => C.cleanLines(st.lines);
-// 全部店家：上面搜尋，下面照店家類別分組；點一家就回傳
+// 打開 Google 地圖：有字就搜那串字
+const gmapUrl = (q) => { q = String(q || "").trim(); return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : "https://www.google.com/maps"; };
+// 關掉面板後要馬上開下一個：等「上一頁」處理完再開
+async function afterPop(fn) {
+  for (let i = 0; i < 20 && skipPop; i++) await new Promise((r) => setTimeout(r, 25));
+  fn();
+}
+// 全部店家：上面搜尋，下面照店家類別分組；點一家就回傳；最下面可以直接新增店家
 function pickShop(onPick) {
   let q = "";
   openSheet((el, s) => {
@@ -664,13 +672,15 @@ function pickShop(onPick) {
     };
     el.innerHTML = `<div class="sheet-h"><span class="cat-ico">${ico("store")}</span><h3>選店家</h3><button class="icon-btn" data-close aria-label="關閉">${ico("x")}</button></div>
       <input id="pk-q" type="search" placeholder="打店名或地址找" aria-label="找店家" autocomplete="off" style="width:100%">
-      <div id="pk-list">${list()}</div>`;
-    el.addEventListener("input", (e) => { if (e.target.id === "pk-q") { q = e.target.value; el.querySelector("#pk-list").innerHTML = list(); } });
+      <div id="pk-list">${list()}</div>
+      <div class="pk-add"><button class="btn primary grow" data-pknew>${ico("plus")}新增店家（打店名或貼 Google 地圖網址）</button><a class="btn text" data-gmap href="${gmapUrl(q)}" target="_blank" rel="noopener">${ico("map-pin")}打開 Google 地圖</a></div>`;
+    el.addEventListener("input", (e) => { if (e.target.id === "pk-q") { q = e.target.value; el.querySelector("#pk-list").innerHTML = list(); el.querySelector("[data-gmap]").href = gmapUrl(q); } });
     el.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
       if (b.dataset.close !== undefined) return s.close();
       if (b.dataset.pk) { const name = b.dataset.pk; s.close(); setTimeout(() => onPick(name), 0); }
+      if (b.dataset.pknew !== undefined) { s.close(); afterPop(() => newShop({ q: q.trim(), onDone: onPick })); }
     });
   });
 }
@@ -741,7 +751,7 @@ function openForm(item = null, preset = {}, into = null) {
         ${f.type === "in" && data.accounts.length > 1 ? `<div class="field"><span class="lab">存入</span><div class="pick-row" style="padding:0">${data.accounts.filter((a) => a.type !== "card").map((a) => `<button class="chip${a.id === f.acct ? " on" : ""}" data-iacct="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div></div>` : ""}
         ${f.type === "out" ? `<div class="field"><span class="lab">付款方式${data.accounts.length > 1 ? `<small class="acct-hint">從${esc(aName(C.acctFor(data, "out", f.pay)))}扣</small>` : ""}</span><div class="pick-row" style="padding:0">${data.pays.map((p) => `<button class="chip${p === f.pay ? " on" : ""}" data-pay="${esc(p)}">${esc(p)}</button>`).join("")}</div></div>` : ""}
         <div class="field"><label for="f-date">日期</label><input id="f-date" type="date" value="${esc(f.date)}" max="2100-12-31"></div>
-        ${linesHTML(f, subs)}
+        ${linesHTML(f, subs, C.lineLabels(f.type, f.cat), f.cat)}
         <div class="field"><label for="f-note">備註</label><input id="f-note" value="${esc(f.note)}" maxlength="200" placeholder="例如：全聯、和朋友聚餐"></div>
         ${item ? "" : `<label class="check"><input type="checkbox" data-sc${makeShortcut ? " checked" : ""}> 存成常用捷徑（首頁一點就能再記一次）</label>`}
         ${keypadHTML()}`;
@@ -800,7 +810,7 @@ function quickAmount({ type = "out", cat, sub = "", pay, note = "", title, meal 
       el.innerHTML = `<div class="sheet-h"><h3>${esc(title || `${pay ? pay + "・" : ""}${cat}`)}</h3><button class="icon-btn" data-close aria-label="關閉">${ico("x")}</button></div>
         ${subChips(subsOf(), st.sub, true)}
         <div class="amt-disp"></div>
-        ${linesHTML(st, subsOf())}
+        ${linesHTML(st, subsOf(), C.lineLabels(type, cat), cat)}
         <div class="field"><label for="q-note">備註</label><input id="q-note" value="${esc(st.note)}" maxlength="200" placeholder="選填"></div>
         <div class="field"><label for="q-date">日期</label><input id="q-date" type="date" value="${esc(st.date)}"></div>
         ${keypadHTML()}`;
@@ -1416,7 +1426,7 @@ function friendForm(kind, gid0 = ui.fg, into = null) {
         ${st.mode === "split" ? `<div class="field"><span class="lab">誰付的</span>${chips(mem, "fpay", (u) => u === st.payer)}</div><div class="field"><span class="lab">誰要分</span>${chips(mem, "fto", (u) => st.to.includes(u))}</div>`
           : `<div class="field"><span class="lab">${{ iOwe: "欠誰", theyOwe: "誰欠我", iPay: "還給誰", theyPay: "誰還我" }[st.mode]}</span>${chips(others, "fwho", (u) => u === st.who)}</div>`}
         ${kind === "pay" ? "" : `<div class="pick-row" style="padding:0 0 4px">${quick().map((x) => `<button class="chip${x === st.item ? " on" : ""}" data-fq="${esc(x)}">${esc(x)}</button>`).join("")}</div>
-          ${linesHTML(st)}
+          ${linesHTML(st, [], C.lineLabels("out", st.cat || "餐飲"), st.cat)}
           <div class="field"><label for="f-item">項目</label><input id="f-item" value="${esc(st.item)}" maxlength="40" placeholder="點上面的或自己打，例如：午餐"></div>`}
         ${kind === "pay" ? `<p class="small muted" style="margin:0 0 4px">${(() => { const n = netWith(st.g, st.who), nm = esc(fname(st.who, st.g)); return n < 0 ? `目前你欠 ${nm} ${N(-n)}` : n > 0 ? `目前 ${nm} 欠你 ${N(n)}` : `你和 ${nm} 目前兩清`; })()}</p>` : ""}
         <div class="amt-disp"></div>
@@ -1475,7 +1485,7 @@ function friendQuick(p, cat) {
         <p class="small muted" style="margin:0 0 8px">記成：我欠 ${esc(fname(p.uid, p.g))}（${esc(fr().groups.find((g) => g.id === p.g)?.name || "")}），會同步到 LINE。</p>
         ${subChips(subs, st.sub)}
         <div class="amt-disp"></div>
-        ${linesHTML(st, subs)}
+        ${linesHTML(st, subs, C.lineLabels("out", cat), cat)}
         <div class="field"><label for="fq-note">項目</label><input id="fq-note" value="${esc(st.note)}" maxlength="40" placeholder="選填，不寫就用「${esc(cat)}」"></div>
         ${keypadHTML()}`;
       bindKeypad(el, st, (amt) => {
@@ -1602,7 +1612,8 @@ function findBox(st, id) {
   const busy = st.finding || st.busy || st.placing, msgs = [st.msg, st.pmsg].filter(Boolean);
   return `<div class="sec-h"><span>找這家店</span></div>
   <div class="find-row"><input id="${id}" value="${esc(st.q || "")}" placeholder="打店名，或貼 Google 地圖網址" autocomplete="off" aria-label="找這家店"><button class="btn primary" data-find${busy ? " disabled" : ""}>${ico("search")}${busy ? "找中…" : "找"}</button></div>
-  ${(msgs.length ? msgs : ["可以加地區，例如「麥當勞 民雄」；也可以貼 Google 地圖分享的網址。找到後地址、電話、營業時間一起填好。"]).map((m) => `<p class="small ${msgs.length && FIND_BAD.test(m) ? "bad-t" : "muted"}" style="margin:0 0 6px;line-height:1.5">${esc(m)}</p>`).join("")}
+  ${(msgs.length ? msgs : ["可以加地區，例如「麥當勞 民雄」；也可以貼 Google 地圖分享的網址。找到後地址、電話、營業時間一起填好。在地圖找到店後按『分享 → 複製連結』，回來貼到上面這格。"]).map((m) => `<p class="small ${msgs.length && FIND_BAD.test(m) ? "bad-t" : "muted"}" style="margin:0 0 6px;line-height:1.5">${esc(m)}</p>`).join("")}
+  <a class="btn text small" data-gmap href="${esc(gmapUrl(st.q || st.name))}" target="_blank" rel="noopener">${ico("map-pin")}打開 Google 地圖</a>
   ${st.cands?.length ? `<div class="cands">${st.cands.map((c, i) => `<div class="cand"><span>${c.name ? `<b>${esc(c.name)}</b>` : ""}${esc(C.cleanAddr(c.addr))}${c.km != null ? `<small class="km">約 ${c.km} 公里</small>` : ""}</span>${c.lat != null ? `<a class="btn text" href="${c.id ? esc(placeUrl(c.name, c.addr) + "&query_place_id=" + encodeURIComponent(c.id)) : `https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}`}" target="_blank" rel="noopener">${ico("map-pin")}地圖</a>` : ""}<button class="btn small primary" data-cpick="${i}">選這個</button></div>`).join("")}</div>` : ""}`;
 }
 // 按「找」：網址 → 查那一家；店名 → 列出幾家讓使用者選。h.onUrl(r) 填店名／分店名，h.shop() 是查電話用的店名
@@ -1642,9 +1653,10 @@ async function runFind(st, q, draw) {
   draw();
 }
 // 新增店家：打店名，或貼 Google 地圖網址自動填店名和地址（地址存成這家的第一個地址）
+// opts.q：「找這家店」先填好的字；opts.onDone(店名)：存好就關掉、把店名交回去（記帳時用），沒給就打開店家面板
 const MAP_URL_RE = /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.[a-z.]+|(www\.)?google\.[a-z.]+\/maps)\/?\S*$/i;
-function newShop() {
-  const st = { q: "", name: "", url: "", addr: "", branch: "", phone: "", hours: [], autoName: false };
+function newShop(opts = {}) {
+  const st = { q: opts.q || "", name: "", url: "", addr: "", branch: "", phone: "", hours: [], autoName: false };
   openSheet((el, s) => {
     const draw = () => {
       el.innerHTML = `<div class="sheet-h"><span class="cat-ico">${ico("store")}</span><h3>新增店家</h3><button class="icon-btn" data-close aria-label="關閉">${ico("x")}</button></div>
@@ -1666,6 +1678,7 @@ function newShop() {
     el.addEventListener("input", (e) => {
       if (e.target.id === "n-name") { st.name = e.target.value; st.autoName = false; }
       if (e.target.id === "n-q") { st.q = e.target.value; clearTimeout(t); if (MAP_URL_RE.test(st.q.trim())) t = setTimeout(() => doFind(st, draw, hooks), 400); }   // 貼上網址就自動找
+      const a = el.querySelector("[data-gmap]"); if (a) a.href = gmapUrl(st.q || st.name);   // 只換連結，輸入框不會跳掉
     });
     el.addEventListener("keydown", (e) => { if (e.target.id === "n-q" && e.key === "Enter") { e.preventDefault(); doFind(st, draw, hooks); } });
     el.addEventListener("click", (e) => {
@@ -1688,7 +1701,8 @@ function newShop() {
           list.push({ name: list.length ? st.branch : "", addr: st.addr, url: /^https?:\/\//i.test(url) ? url : "", phone: st.phone || "", hours: st.hours || [] });
           commit(C.setShop(data, v, { branches: list }));
         }
-        shopSheet(v, s, true);
+        if (!opts.onDone) return shopSheet(v, s, true);
+        s.close(); toast(`新增了「${v}」`); setTimeout(() => opts.onDone(v), 0);
       }
     });
   });
@@ -1845,6 +1859,7 @@ function branchForm(s, name, idx) {
     el.addEventListener("input", (e) => {
       const id = e.target.id, v = e.target.value;
       if (id === "b-q") { st.q = v; clearTimeout(t); if (MAP_URL_RE.test(v.trim())) t = setTimeout(() => doFind(st, draw, hooks), 400); }   // 貼上網址就自動找
+      if (id === "b-q") { const a = el.querySelector("[data-gmap]"); if (a) a.href = gmapUrl(v || st.name); }
       if (id === "b-name") { st.name = v; st.autoName = false; }
       if (id === "b-addr") st.addr = v;
       if (id === "b-phone") st.phone = v;

@@ -571,6 +571,8 @@ textarea#b-hours { width: 100%; font: inherit; font-size: 15px; resize: vertical
 
 /* 記帳時：全部店家 */
 .shop-chips .chip.more { color: var(--accent-ink); }
+.pk-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pk-add .grow { flex: 1; }
 #pk-list { margin-top: 8px; }
 .shop-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .shop-chips::-webkit-scrollbar { display: none; }

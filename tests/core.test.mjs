@@ -381,6 +381,18 @@ eq("分店名：地址有樓層", C.branchFromPlace("110台北市信義區信義
   eq("打地址裡的字也找得到", C.matchShops(idx, "民雄").map((s) => s.name), ["麥當勞"]);
   eq("空的不列", C.matchShops(idx, " "), []);
 }
+// 明細欄位文字跟著分類換；店家建議照分類
+{
+  eq("明細文字：交通", C.lineLabels("out", "交通"), ["搭什麼", "從哪到哪"]);
+  eq("明細文字：自訂分類用通用說法", C.lineLabels("out", "我自己的分類"), ["店家", "買了什麼"]);
+  eq("明細文字：收入", C.lineLabels("in", "薪水"), ["來源", "項目"]);
+  const at = (h) => new Date(2026, 10, 20, h, 0).getTime();
+  const it = (shop, cat, id) => ({ id, type: "out", amt: 50, cat, date: "2026-11-20", t: at(8), lines: [{ shop, what: "a", amt: 50 }] });
+  const items = [it("公車", "交通", 1), it("公車", "交通", 2), it("公車", "交通", 3), it("麥味登", "餐飲", 4), it("麥味登", "餐飲", 5), it("全家", "餐飲", 6)];
+  const names = C.shopsForNow(items, C.shopIndex(items), new Date(2026, 10, 21, 8, 30), 8, "餐飲").map((s) => s.name);
+  eq("餐飲：只在交通出現過的不列", names.includes("公車"), false);
+  eq("餐飲：常去的那家排第一", names[0], "麥味登");
+}
 // 朋友帳：自己改過的日期，同步不蓋掉
 {
   const sync = { me: "U1", entries: [{ id: "e1", t: new Date(2026, 11, 1, 12).getTime(), item: "午餐", amt: 100, payer: "U2", to: ["U1"], kind: "exp" }] };
