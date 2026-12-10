@@ -2,7 +2,7 @@
 import * as C from "./core.js";
 
 const KEY = "ledger-v1";
-const VERSION = "1.8.6";
+const VERSION = "1.8.7";
 
 // ================================================================ 圖示（Lucide，ISC 授權）
 const ICONS = {
@@ -1001,7 +1001,7 @@ function itemDetail(it, into = null) {
   });
 }
 function itemRow(x) {
-  const meta = [x.sub ? x.cat : "", x.type === "out" ? x.pay : "", x.note, C.linesNote(x.lines || [])].filter(Boolean).join("・");
+  const meta = [x.sub ? x.cat : "", x.type === "out" ? x.pay : "", C.linesNote(x.lines || []), x.note].filter(Boolean).join("・");
   return `<button class="item" data-item="${esc(x.id)}"><span class="cat-ico">${ico(catIcon(x.type, x.cat))}</span>
     <span style="min-width:0"><div class="name">${esc(x.sub || x.cat)}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ""}</span>
     <span class="amt ${x.type}">${x.type === "in" ? "+" : "−"}${C.money(x.amt)}</span></button>`;
@@ -1116,7 +1116,7 @@ function statDrill(f) {
     el.innerHTML = `<div class="sheet-h"><h3>${esc(title)}</h3><button class="icon-btn" data-close aria-label="關閉">${ico("x")}</button></div>
       <p class="small muted" style="margin:0 0 8px">${esc(C.periodLabel(ui.period, s0))}・${rows.length} 筆・合計 <b class="num">${C.money(tot)}</b>${"pay" in f && f.pay === "" ? "<br>點一筆 → 編輯，就可以補上付款方式。" : ""}</p>
       <div class="drill">${rows.map(({ item: x, amt }) => {
-        const meta = [f.day ? "" : dd(x.date), x.sub ? `${x.cat}・${x.sub}` : x.cat, x.type === "out" && !("pay" in f) ? x.pay : "", x.note, C.linesNote(x.lines || [])].filter(Boolean).join("・");
+        const meta = [f.day ? "" : dd(x.date), x.sub ? `${x.cat}・${x.sub}` : x.cat, x.type === "out" && !("pay" in f) ? x.pay : "", C.linesNote(x.lines || []), x.note].filter(Boolean).join("・");
         return `<button class="item" data-ditem="${esc(x.id)}"><span class="cat-ico">${ico(catIcon(x.type, x.cat))}</span>
           <span style="min-width:0"><div class="name">${esc(x.sub || x.cat)}</div><div class="meta">${esc(meta)}</div></span>
           <span class="amt ${x.type}">${x.type === "in" ? "+" : "−"}${C.money(x.amt)}${amt !== x.amt ? `<small>其中 ${C.money(amt)}</small>` : ""}</span></button>`;
