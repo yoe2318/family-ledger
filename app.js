@@ -389,6 +389,7 @@ function openSheet(build) {
       back.remove();
       if (!fromPop) { const i = sheets.indexOf(s); if (i >= 0) sheets.splice(i, 1); skipPop++; history.back(); }
       s.onClose?.();
+      s.after?.();           // 關掉後要接著做的事（swap 換內容不會清掉）
     },
   };
   sheets.push(s);
@@ -1653,7 +1654,8 @@ async function runFind(st, q, draw) {
   draw();
 }
 // 新增店家：打店名，或貼 Google 地圖網址自動填店名和地址（地址存成這家的第一個地址）
-// opts.q：「找這家店」先填好的字；opts.onDone(店名)：存好就關掉、把店名交回去（記帳時用），沒給就打開店家面板
+// opts.q：「找這家店」先填好的字
+// 存好都打開店家面板；opts.onDone(店名)（記帳時用）：面板按完成或關掉後，把店名交回記帳畫面
 const MAP_URL_RE = /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.[a-z.]+|(www\.)?google\.[a-z.]+\/maps)\/?\S*$/i;
 function newShop(opts = {}) {
   const st = { q: opts.q || "", name: "", url: "", addr: "", branch: "", phone: "", hours: [], autoName: false };
@@ -1701,8 +1703,12 @@ function newShop(opts = {}) {
           list.push({ name: list.length ? st.branch : "", addr: st.addr, url: /^https?:\/\//i.test(url) ? url : "", phone: st.phone || "", hours: st.hours || [] });
           commit(C.setShop(data, v, { branches: list }));
         }
-        if (!opts.onDone) return shopSheet(v, s, true);
-        s.close(); toast(`新增了「${v}」`); setTimeout(() => opts.onDone(v), 0);
+        if (opts.onDone) {
+          s.shopName = v;
+          s.after = () => { const n = s.shopName; if (C.findShop(shopIdx(), n)) setTimeout(() => opts.onDone(n), 0); };   // 在面板裡刪掉這家就不填
+          toast(`新增了「${v}」，可以選分類、放菜單照片`);
+        }
+        shopSheet(v, s, true);
       }
     });
   });
@@ -1714,6 +1720,7 @@ function shopSheet(name0, into = null, edit = false) {
   const urls = new Map();            // 照片 id → 縮圖網址（關掉面板時收掉）
   sheetFor(into)((el, s) => {
     const draw = async () => {
+      s.shopName = name;     // 改名後交回記帳畫面的是新名字
       const sh = C.findShop(shopIdx(), name) || { name, count: 0, menu: [], photos: [], branches: [], own: null, cat: "", sub: "" };
       const own = sh.own, catOpts = data.cats.out.flatMap((c) => [c.name, ...c.subs.map((x) => c.name + "・" + x)]);
       const curCat = own?.cat ? own.cat + (own.sub ? "・" + own.sub : "") : "";
@@ -1746,6 +1753,7 @@ function shopSheet(name0, into = null, edit = false) {
         ${thumbs}
         ${sh.photos.length < 12 ? `<div class="row-btns" style="margin-top:6px"><label class="btn grow">${ico("image")}${sh.photos.length ? "再加照片" : "拍照／選圖片"}<input type="file" accept="image/*" id="s-file" multiple hidden></label></div>` : ""}
         <p class="small muted">照片只存在這台手機，不會放進備份。一次可以選好幾張，最多 12 張。</p>
+        ${s.after ? `<div class="row-btns"><button class="btn primary grow" data-sdone>${ico("check")}完成，回到記帳</button></div>` : ""}
         <div class="row-btns"><button class="btn danger" data-sdel>${ico("trash")}刪除這家店</button></div><p class="small muted">刪除會拿掉這家店的菜單、照片、地址和分類，記帳時也不會再建議它；以前記帳裡的明細不會動。</p>`;
       for (const id of sh.photos) {   // 縮圖：讀過的就留著，沒讀過的讀進來後補上
         if (urls.has(id)) continue;
@@ -1783,7 +1791,7 @@ function shopSheet(name0, into = null, edit = false) {
       const d = t.dataset;
       if (d.close !== undefined) return s.close();
       if (d.sedit !== undefined) { editing = true; return draw(); }
-      if (d.sdone !== undefined) { editing = false; return draw(); }
+      if (d.sdone !== undefined) { if (s.after) return s.close(); editing = false; return draw(); }
       if (d.srename !== undefined) {
         const v = (await ask("改店名", "改成已經有的店名，就會把兩家合併。", [["no", "取消"], ["ok", "改", "primary"]], name))?.trim();
         if (!v || v === name) return;
