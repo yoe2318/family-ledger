@@ -2,7 +2,7 @@
 import * as C from "./core.js";
 
 const KEY = "ledger-v1";
-const VERSION = "1.8.7";
+const VERSION = "1.8.8";
 
 // ================================================================ 圖示（Lucide，ISC 授權）
 const ICONS = {
@@ -1899,7 +1899,48 @@ function branchForm(s, name, idx) {
     });
   });
 }
-// 全螢幕看菜單照片：左右滑或按 ‹ › 換張，兩指可以放大，點右上角關掉
+// 只放大照片本身（不用瀏覽器的整頁縮放，標題和叉叉才不會跟著變大）：
+// 兩指放大縮小、放大後一指拖著看、點兩下放大／還原；沒放大時左右滑＝swipe(±1)
+function zoomable(v, swipe) {
+  const pts = new Map();
+  let img = null, z = 1, x = 0, y = 0, start = null, multi = false, lastTap = 0;
+  const cur = () => { const n = v.querySelector(".pv-img img"); if (n !== img) { img = n; z = 1; x = 0; y = 0; } return n; };   // 換張就還原
+  const rel = (p) => { const r = v.querySelector(".pv-img").getBoundingClientRect(); return { x: p.x - r.left - r.width / 2, y: p.y - r.top - r.height / 2 }; };
+  const apply = () => {   // 拖不出照片外
+    const box = v.querySelector(".pv-img"), mx = Math.max(0, (img.offsetWidth * z - box.clientWidth) / 2), my = Math.max(0, (img.offsetHeight * z - box.clientHeight) / 2);
+    x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y));
+    img.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
+  };
+  const zoomAt = (p, nz) => { nz = Math.min(5, Math.max(1, nz)); const c = rel(p); x = c.x - (c.x - x) * (nz / z); y = c.y - (c.y - y) * (nz / z); z = nz; apply(); };
+  const two = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; };
+  v.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest(".pv-img") || !cur()) return;
+    e.preventDefault();
+    try { e.target.setPointerCapture(e.pointerId); } catch { /* 沒關係 */ }
+    if (!pts.size) { start = { x: e.clientX, y: e.clientY }; multi = false; } else multi = true;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  });
+  v.addEventListener("pointermove", (e) => {
+    const old = pts.get(e.pointerId);
+    if (!old) return;
+    const before = pts.size >= 2 ? two() : null;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (before) { const now = two(); x += now.x - before.x; y += now.y - before.y; zoomAt(now, before.d > 0 ? z * (now.d / before.d) : z); }
+    else if (z > 1) { x += e.clientX - old.x; y += e.clientY - old.y; apply(); }
+  });
+  const up = (e) => {
+    if (!pts.delete(e.pointerId) || pts.size || multi || e.type === "pointercancel") return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (Math.hypot(dx, dy) < 10) {   // 點兩下
+      const t = Date.now();
+      if (t - lastTap < 300) { lastTap = 0; zoomAt(start, z > 1 ? 1 : 2.5); } else lastTap = t;
+    } else if (z === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) swipe(dx < 0 ? 1 : -1);
+  };
+  v.addEventListener("pointerup", up); v.addEventListener("pointercancel", up);
+  v.addEventListener("wheel", (e) => { if (!cur()) return; e.preventDefault(); zoomAt({ x: e.clientX, y: e.clientY }, z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); }, { passive: false });
+  v.addEventListener("gesturestart", (e) => e.preventDefault());   // iPhone 的整頁縮放手勢
+}
+// 全螢幕看菜單照片：左右滑或按 ‹ › 換張，兩指只放大照片，點右上角關掉
 async function showShopPhoto(name, start = 0) {
   const ids = ownShop(name)?.photos || [];
   const blobs = [];
@@ -1917,9 +1958,7 @@ async function showShopPhoto(name, start = 0) {
   const close = () => { v.remove(); urls.forEach((u) => URL.revokeObjectURL(u)); };
   draw();
   v.addEventListener("click", (e) => { const t = e.target.closest("button"); if (!t) return; if (t.dataset.pvx !== undefined) close(); if (t.dataset.pvd) go2(+t.dataset.pvd); });
-  let sx = null;   // 一根手指左右滑換張（兩指在放大就不換）
-  v.addEventListener("touchstart", (e) => { sx = e.touches.length === 1 && (visualViewport?.scale || 1) <= 1.01 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
-  v.addEventListener("touchend", (e) => { if (!sx) return; const t = e.changedTouches[0], dx = t.clientX - sx[0], dy = t.clientY - sx[1]; sx = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go2(dx < 0 ? 1 : -1); }, { passive: true });
+  zoomable(v, go2);
   document.body.append(v);
 }
 

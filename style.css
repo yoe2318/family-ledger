@@ -490,8 +490,10 @@ body.has-bgimg .app:not(.home) > .card > .row-btns:last-child { margin-bottom: 0
 .photo-view { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / .92); display: grid; grid-template-rows: auto 1fr; color: #fff; }
 .photo-view .pv-h { display: flex; align-items: center; justify-content: space-between; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; }
 .photo-view .pv-h .icon-btn { color: #fff; }
-.photo-view .pv-img { overflow: auto; touch-action: pinch-zoom pan-x pan-y; display: grid; place-items: center; padding-bottom: env(safe-area-inset-bottom); }
-.photo-view img { max-width: 100%; height: auto; }
+.photo-view { grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); touch-action: none; user-select: none; -webkit-user-select: none; }
+.photo-view .pv-h { position: relative; z-index: 1; }
+.photo-view .pv-img { overflow: hidden; margin-bottom: env(safe-area-inset-bottom); }
+.photo-view img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; -webkit-user-drag: none; }
 
 /* 明細的數量（− 2 ＋） */
 .ln-qty { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: -2px 36px 4px 0; font-size: 13px; color: var(--muted); }
