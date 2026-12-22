@@ -2,7 +2,7 @@
 import * as C from "./core.js";
 
 const KEY = "ledger-v1";
-const VERSION = "1.8.8";
+const VERSION = "1.8.9";
 
 // ================================================================ 圖示（Lucide，ISC 授權）
 const ICONS = {
@@ -360,7 +360,7 @@ window.addEventListener("popstate", (e) => {
   render();
 });
 function go(tab, more = null) {
-  ui.tab = tab; ui.more = more; ui.search = null; ui.openCat = null; ui.fg = null; ui.wsel = null;
+  ui.tab = tab; ui.more = more; ui.search = null; ui.openCat = null; ui.fg = null; ui.wsel = null; ui.oldOpen = "";
   history.pushState({ tab, more }, "");
   render(); window.scrollTo(0, 0);
 }
@@ -1355,7 +1355,7 @@ function entryList(list) {
   const lastI = list.findIndex((e) => settled.has(e.id));       // list 是新到舊：第一個找到的就是最近一次兩清
   if (lastI < 0) return render(list);
   const recent = list.slice(0, lastI), old = list.slice(lastI);
-  return render(recent) + line(old[0]) + `<details class="old"><summary class="small muted">已結清的紀錄（${old.length} 筆）</summary>${old.map((e, i) => (i && settled.has(e.id) ? line(e) : "") + row(e)).join("")}</details>`;
+  return render(recent) + line(old[0]) + `<details class="old" data-g="${esc(old[0].g)}"${ui.oldOpen === old[0].g ? " open" : ""}><summary class="small muted">已結清的紀錄（${old.length} 筆）</summary>${old.map((e, i) => (i && settled.has(e.id) ? line(e) : "") + row(e)).join("")}</details>`;
 }
 function pgFriends() {
   const f = data.prefs.friend;
@@ -2577,6 +2577,7 @@ function buildShell() {
   bindFab($("#fab"));
   nav.addEventListener("click", (e) => { const t = e.target.closest("[data-tab]")?.dataset.tab; if (t && t !== ui.tab) go(t); else if (t === "more" && ui.more) go("more"); });
   main.addEventListener("click", onClick);
+  main.addEventListener("toggle", (e) => { if (e.target.matches?.("details.old")) ui.oldOpen = e.target.open ? e.target.dataset.g : ""; }, true);   // 同步完會整頁重畫：記得「已結清的紀錄」是展開的
   main.addEventListener("input", onInput);
   main.addEventListener("compositionend", (e) => onInput({ target: e.target, isComposing: false }));
   main.addEventListener("change", onChange);
@@ -2685,7 +2686,7 @@ async function onClick(e) {
   if (d.addday) return openForm(null, { date: d.addday });
   // 朋友分帳
   if (d.fsync !== undefined) return syncFriends();
-  if (d.fg) { ui.fg = d.fg; history.pushState({ tab: "more", more: "friends", fg: d.fg }, ""); render(); return window.scrollTo(0, 0); }
+  if (d.fg) { ui.fg = d.fg; ui.oldOpen = ""; history.pushState({ tab: "more", more: "friends", fg: d.fg }, ""); render(); return window.scrollTo(0, 0); }
   if (d.fadd !== undefined) return friendForm("exp");
   if (d.frepay !== undefined) return friendForm("pay");
   if (d.fe) return friendEntry(d.fe);
